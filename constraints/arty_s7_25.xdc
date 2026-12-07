@@ -1,0 +1,25 @@
+# Digilent Arty S7-25 (xc7s25csga324-1)
+set_property PACKAGE_PIN F14 [get_ports clk12]
+set_property IOSTANDARD LVCMOS33 [get_ports clk12]
+create_clock -period 83.333 -name sys_clk [get_ports clk12]
+set_property PACKAGE_PIN G15 [get_ports btn0]
+set_property IOSTANDARD LVCMOS33 [get_ports btn0]
+set_property PACKAGE_PIN R12 [get_ports uart_txd_out]
+set_property IOSTANDARD LVCMOS33 [get_ports uart_txd_out]
+set_property PACKAGE_PIN V12 [get_ports uart_rxd_in]
+set_property IOSTANDARD LVCMOS33 [get_ports uart_rxd_in]
+set_property PACKAGE_PIN E18 [get_ports {led[0]}]
+set_property PACKAGE_PIN F13 [get_ports {led[1]}]
+set_property PACKAGE_PIN E13 [get_ports {led[2]}]
+set_property PACKAGE_PIN H15 [get_ports {led[3]}]
+set_property IOSTANDARD LVCMOS33 [get_ports {led[*]}]
+# The 12 MHz oscillator domain only holds the LED heartbeat and the 2-FF
+# synchronisers (BufferCC) for the watchdog LED and TXD; the CPU domain is the MMCM output.
+set_clock_groups -asynchronous -group [get_clocks sys_clk] -group [get_clocks -of_objects [get_pins -hierarchical -filter {NAME =~ *mmcm_adv_inst/CLKOUT0}]]
+# asynchronous button / UART RX / LED outputs
+set_false_path -from [get_ports {btn0 uart_rxd_in}]
+set_false_path -to [get_ports {led[*] uart_txd_out}]
+set_property CFGBVS VCCO [current_design]
+set_property CONFIG_VOLTAGE 3.3 [current_design]
+set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
+set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 4 [current_design]

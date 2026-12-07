@@ -1,0 +1,103 @@
+diff --git a/hardware/src/main/scala/hw/Board.scala b/hardware/src/main/scala/hw/Board.scala
+index 1492f74f..4d265743 100644
+--- a/hardware/src/main/scala/hw/Board.scala
++++ b/hardware/src/main/scala/hw/Board.scala
+@@ -685,6 +685,22 @@ object Board {
+         "RXD4" -> "PIN_R2", "RXD5" -> "PIN_R1", "RXD6" -> "PIN_R5", "RXD7" -> "PIN_D6"))
+     ))
+ 
++  /**
++   * Digilent Arty S7-25 (Spartan-7 XC7S25-1CSGA324C). 12 MHz oscillator F14,
++   * BTN0 G15 (active high, used as reset), LD2..LD5 (active high),
++   * FT2232H USB-UART: FPGA TX R12, FPGA RX V12. DDR3 exists but is unused.
++   */
++  def ArtyS7 = Board(
++    name = "digilent-arty-s7-25",
++    fpga = Some(FpgaDevice.XC7S25),
++    ledActiveHigh = true,
++    resetActiveLow = false,
++    clocks = Seq(BoardClock("CLK12M", 12 MHz, "F14")),
++    devices = Seq(
++      BoardDevice("FT2232H", mapping = Map("TXD" -> "R12", "RXD" -> "V12")),
++      BoardDevice("LED", mapping = Map("led0" -> "E18", "led1" -> "F13", "led2" -> "E13", "led3" -> "H15")),
++      BoardDevice("SWITCH", mapping = Map("reset" -> "G15"))))
++
+   def WukongXC7A100T = Board(
+     name = "qmtech-wukong-xc7a100t",
+     fpga = Some(FpgaDevice.XC7A100T.withGrade(2)),   // -2: docs/boards/qmtech-wukong-board.md
+@@ -1321,6 +1337,8 @@ object SystemAssembly {
+   def alchitryAuV2 = SystemAssembly("alchitry-au-v2", Seq(Board.AlchitryAuV2))
+ 
+   /** Wukong standalone (two memories, dual-subsystem capable) */
++  def artyS7 = SystemAssembly("arty-s7-25", Seq(Board.ArtyS7))
++
+   def wukong = SystemAssembly("wukong-xc7a100t", Seq(Board.WukongXC7A100T))
+ 
+   /** A-E115FB standalone — EP4CE115 + 1 GB DDR2 SODIMM */
+diff --git a/hardware/src/main/scala/hw/Parts.scala b/hardware/src/main/scala/hw/Parts.scala
+index b11c8fb1..6db6cb2f 100644
+--- a/hardware/src/main/scala/hw/Parts.scala
++++ b/hardware/src/main/scala/hw/Parts.scala
+@@ -163,6 +163,11 @@ object FpgaDevice {
+   def XC7A35T = FpgaDevice("XC7A35T", FpgaFamily.Artix7, "FTG256", artix7, SpeedGrade(1),
+     les = 33280, dspBlocks = 90, bramKbits = 1800)
+ 
++  /** Spartan-7 XC7S25 in CSGA324 (Digilent Arty S7-25). Treated as the Artix-7
++    * family for PLL/IP purposes (same 7-series MMCM/BRAM fabric). */
++  def XC7S25 = FpgaDevice("XC7S25", FpgaFamily.Artix7, "CSGA324", g("C1", "C2", "I1"), SpeedGrade(1),
++    les = 23360, dspBlocks = 80, bramKbits = 1620)
++
+   def XC7A100T = FpgaDevice("XC7A100T", FpgaFamily.Artix7, "FGG676", artix7, SpeedGrade(1),
+     les = 101440, dspBlocks = 240, bramKbits = 4860)
+ 
+diff --git a/spinalhdl/src/main/scala/jop/config/JopBoardSettings.scala b/spinalhdl/src/main/scala/jop/config/JopBoardSettings.scala
+index 5c94b172..fc10eeda 100644
+--- a/spinalhdl/src/main/scala/jop/config/JopBoardSettings.scala
++++ b/spinalhdl/src/main/scala/jop/config/JopBoardSettings.scala
+@@ -38,6 +38,7 @@ object JopBoardSettings {
+       Board.ColorlightI5     -> JopBoardSettings(entitySuffix = "I5"),
+       Board.ColorlightI9Plus -> JopBoardSettings(entitySuffix = "I9Plus", useStackCache = true),
+       Board.AE115FB          -> JopBoardSettings(entitySuffix = "Ae115fb"),
++      Board.ArtyS7           -> JopBoardSettings(entitySuffix = "ArtyS7"),
+       Board.WukongXC7A100T   -> JopBoardSettings(entitySuffix = "Wukong", useStackCache = true))
+     val names = entries.map(_._1.name)
+     require(names.distinct.size == names.size, s"two boards share a name: ${names.diff(names.distinct)}")
+diff --git a/spinalhdl/src/main/scala/jop/config/JopConfig.scala b/spinalhdl/src/main/scala/jop/config/JopConfig.scala
+index c22603e7..05a6235c 100644
+--- a/spinalhdl/src/main/scala/jop/config/JopConfig.scala
++++ b/spinalhdl/src/main/scala/jop/config/JopConfig.scala
+@@ -1691,6 +1691,21 @@ object JopConfig {
+         bytecodes = Map("idiv" -> "hw", "irem" -> "hw")),
+       devices = Map("uart" -> DeviceInstance(DeviceType.Uart, devicePart = Some(wukongConsolePart))))))
+ 
++  /** Digilent Arty S7-25 BRAM: 12 MHz oscillator, MMCM to the system clock,
++    * Java image embedded in on-chip BRAM, UART on the FT2232H. */
++  def artyS7Bram(mhz: Int = 100) = JopConfig(
++    assembly = SystemAssembly.artyS7,
++    systems = Seq(JopSystem(
++      name = "main",
++      memory = "bram",
++      bootMode = BootMode.Simulation,
++      clkFreq = mhz MHz,
++      plls = Seq(PllDefinition("CLK12M", Seq(PllOutput(PllRole.System, mhz)), module = "bram_clk", instance = "pll")),
++      coreConfig = JopCoreConfig(
++        memConfig = JopMemoryConfig(mainMemSize = 64 * 1024),
++        bytecodes = Map("idiv" -> "hw", "irem" -> "hw")),
++      devices = Map("uart" -> DeviceInstance(DeviceType.Uart, devicePart = Some("FT2232H"))))))
++
+   /** The Wukong BRAM designs' PLL: the system clock only. */
+   private def wukongBramPll =
+     PllDefinition("CLK50M", Seq(PllOutput(PllRole.System, 100)), module = "bram_clk", instance = "pll")
+diff --git a/spinalhdl/src/main/scala/jop/system/JopTopVerilog.scala b/spinalhdl/src/main/scala/jop/system/JopTopVerilog.scala
+index ee69018c..e15332c6 100644
+--- a/spinalhdl/src/main/scala/jop/system/JopTopVerilog.scala
++++ b/spinalhdl/src/main/scala/jop/system/JopTopVerilog.scala
+@@ -106,6 +106,8 @@ object JopTopVerilog {
+     case "wukongDdr3"       => JopConfig.wukongDdr3
+     case "wukongDdr3AllCu"  => JopConfig.wukongDdr3AllCu
+     case "wukongBram"       => JopConfig.wukongBram
++    case "artyS7Bram"       => JopConfig.artyS7Bram()
++    case "artyS7Bram80"     => JopConfig.artyS7Bram(80)
+     case "wukongFull"       => JopConfig.wukongFull
+     case "wukongSdrFull"    => JopConfig.wukongSdrFull
+     case "wukongFullSmp" =>

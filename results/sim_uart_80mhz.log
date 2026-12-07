@@ -1,0 +1,12 @@
+
+Small boot
+GC init...
+GC: classic (no card table - generational disabled)
+GC done
+CI
+OK
+M0
+Hello World!
+Hello
+[tb] 107105316000 ns: 110 chars received
+tb.v:17: $finish called at 107105316250 (1ps)

@@ -1,0 +1,5 @@
+| Slice LUTs                 | 4702 |     0 |          0 |     14600 | 32.21 |
+| Slice Registers            | 4736 |     0 |          0 |     29200 | 16.22 |
+| Slice Registers                            | 4736 |     0 |          0 |     29200 | 16.22 |
+| Block RAM Tile    | 21.5 |     0 |          0 |        45 | 47.78 |
+| DSPs      |    0 |     0 |          0 |        80 |  0.00 |
